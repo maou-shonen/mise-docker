@@ -35,14 +35,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: ./scripts/fetch-versions.sh
 
+      # Restore-only: the hash is written back by record-version after a
+      # successful build and release, never before.
       - name: Restore previous version cache
-        id: cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: /tmp/version-hash
-          key: version-hash-${{ steps.fetch.outputs.versions-hash }}
+          # New prefix: hashes recorded by failed builds under the old
+          # version-hash-* keys must not suppress the next run.
+          key: built-version-hash-${{ steps.fetch.outputs.versions-hash }}
           restore-keys: |
-            version-hash-
+            built-version-hash-
 
       - name: Compare versions
         id: compare
@@ -53,7 +56,6 @@ jobs:
             echo "::notice::Versions unchanged, skipping build"
           else
             echo "should-build=true" >> "$GITHUB_OUTPUT"
-            echo "${CURRENT}" > /tmp/version-hash
             echo "::notice::Version change detected, will build"
           fi
 
@@ -68,6 +70,7 @@ jobs:
       packages: write
 
     strategy:
+      fail-fast: false
       matrix:
         variant:
           - target: base
@@ -138,3 +141,22 @@ jobs:
             --notes "Docker images built on $(date -u +%Y-%m-%d)" \
             --target "${{ github.sha }}" \
             --latest
+
+  # Record the hash only after the images and release both succeeded. A
+  # failed run leaves the previous hash in place so the next schedule
+  # retries the same version change instead of skipping it.
+  record-version:
+    needs: [check-versions, build-and-push, create-release]
+    if: success() && needs.check-versions.outputs.should-build == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Write version hash
+        run: echo "${{ needs.check-versions.outputs.versions-hash }}" > /tmp/version-hash
+
+      - name: Save version cache
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/version-hash
+          key: built-version-hash-${{ needs.check-versions.outputs.versions-hash }}
