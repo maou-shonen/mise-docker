@@ -34,7 +34,7 @@ FROM ubuntu:24.04 AS mise-installer
 ARG MISE_VERSION
 ARG TARGETARCH
 
-RUN apt-get update \
+RUN apt-get -o Acquire::Retries=5 update \
   && apt-get install -y --no-install-recommends \
     ca-certificates \
     curl \
@@ -76,7 +76,7 @@ ENV PATH=/mise/shims:$PATH
 
 # Install only what is required to fetch ca-certs; mise itself is copied in.
 # No Git, no compiler toolchain, no dev entrypoint in the base image.
-RUN apt-get update \
+RUN apt-get -o Acquire::Retries=5 update \
   && apt-get install -y --no-install-recommends ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 
@@ -116,7 +116,7 @@ ENV PATH=/mise/shims:$PATH
 # extensions from (e.g. python-build dependencies), and let `mise install`
 # succeed without missing-cc errors. ca-certificates keeps TLS fetches
 # working in the same apt pass.
-RUN apt-get update \
+RUN apt-get -o Acquire::Retries=5 update \
   && apt-get install -y --no-install-recommends \
     ca-certificates \
     git \
@@ -181,7 +181,7 @@ ENV PATH=/mise/shims:$PATH
 # upstream image already ships a recent C toolchain; build-essential
 # layers in gcc/make so native extensions (e.g. node-gyp, python-build
 # deps) build without additional setup.
-RUN apt-get update \
+RUN apt-get -o Acquire::Retries=5 update \
   && apt-get install -y --no-install-recommends \
     ca-certificates \
     git \
